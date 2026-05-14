@@ -1,0 +1,128 @@
+version: "3.8"
+
+services:
+
+  # ── MQTT Broker ──────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: cgm-mosquitto
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,z
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - cgm-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/#' -C 1 -i healthcheck -W 3 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── PostgreSQL Database ──────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: cgm-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cgm-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Edge Simulator (3 patients) ───────────────────
+  edge:
+    build:
+      context: ./edge
+      dockerfile: Dockerfile
+    container_name: cgm-edge
+    environment:
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: 1883
+      EDGE_INTERVAL_SECONDS: ${EDGE_INTERVAL_SECONDS:-3}
+      COL_TIMESTAMP: timestamp
+      COL_GLUCOSE: glucose_mg_dl
+      EDGE_PATIENTS_1_ID: PAT-001
+      EDGE_PATIENTS_1_DEVICE: DEX-G6-001
+      EDGE_PATIENTS_1_CSV: data/patient_001.csv
+      EDGE_PATIENTS_2_ID: PAT-002
+      EDGE_PATIENTS_2_DEVICE: DEX-G6-002
+      EDGE_PATIENTS_2_CSV: data/patient_002.csv
+      EDGE_PATIENTS_3_ID: PAT-003
+      EDGE_PATIENTS_3_DEVICE: DEX-G6-003
+      EDGE_PATIENTS_3_CSV: data/patient_003.csv
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - cgm-network
+    restart: unless-stopped
+    volumes:
+      - ./edge/data:/edge/data:ro,z
+
+  # ── FastAPI Backend ──────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: cgm-backend
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MQTT_BROKER_HOST: ${MQTT_BROKER_HOST}
+      MQTT_BROKER_PORT: ${MQTT_BROKER_PORT}
+      JWT_SECRET: ${JWT_SECRET}
+      ENV: ${ENV}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    networks:
+      - cgm-network
+    restart: unless-stopped
+    volumes:
+      - ./backend/app:/app/app:z
+
+  # ── React Dashboard ─────────────────────────
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: cgm-dashboard
+    ports:
+      - "${DASHBOARD_PORT:-8501}:3000"
+    environment:
+      VITE_BACKEND_URL: http://localhost:8000
+    depends_on:
+      - backend
+    networks:
+      - cgm-network
+    restart: unless-stopped
+
+networks:
+  cgm-network:
+    name: cgm-network
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: cgm-postgres-data
+  mosquitto_data:
+    name: cgm-mosquitto-data
+  mosquitto_log:
+    name: cgm-mosquitto-log
