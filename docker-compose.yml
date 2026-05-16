@@ -87,6 +87,11 @@ services:
       MQTT_BROKER_PORT: ${MQTT_BROKER_PORT}
       JWT_SECRET: ${JWT_SECRET}
       ENV: ${ENV}
+      SMTP_SERVER: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-ibra2tani@gmail.com}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_USER:-ibra2tani@gmail.com}
     depends_on:
       postgres:
         condition: service_healthy

@@ -20,17 +20,78 @@ class EmailService:
         email_message = EmailMessage()
         email_message["From"] = settings.SMTP_FROM_EMAIL
         email_message["To"] = settings.SMTP_USER # Send to the registered email
-        email_message["Subject"] = f"CRITICAL ALERT: Patient {patient_id} Requires Attention"
+        email_message["Subject"] = f"🚨 CRITICAL ALERT: Patient {patient_id} Requires Attention"
         
+        # Determine alert color based on glucose level
+        if glucose_value < 70:
+            alert_color = "#3B82F6"  # Blue for hypo
+            alert_type = "Hypoglycemia"
+            alert_icon = "⬇️"
+            zone_label = "LOW"
+        else:
+            alert_color = "#EF4444"  # Red for hyper
+            alert_type = "Hyperglycemia"
+            alert_icon = "⬆️"
+            zone_label = "HIGH"
+
         body = f"""
         <html>
-            <body>
-                <h2 style="color: #DC3545;">Critical Medical Alert</h2>
-                <p><strong>Patient ID:</strong> {patient_id}</p>
-                <p><strong>Current Glucose:</strong> {glucose_value:.1f} mg/dL</p>
-                <p><strong>Details:</strong> {message}</p>
-                <br>
-                <p>Please log in to the CGM Platform immediately for more details.</p>
+            <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; background-color: #0F172A;">
+                <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
+                    <!-- Header -->
+                    <div style="background: linear-gradient(135deg, {alert_color}, {alert_color}CC); border-radius: 12px 12px 0 0; padding: 24px; text-align: center;">
+                        <h1 style="color: white; margin: 0; font-size: 20px; letter-spacing: 0.5px;">
+                            {alert_icon} GlucoWatch Critical Alert
+                        </h1>
+                    </div>
+                    
+                    <!-- Body -->
+                    <div style="background-color: #1E293B; padding: 32px; border-radius: 0 0 12px 12px;">
+                        <!-- Glucose Reading -->
+                        <div style="text-align: center; margin-bottom: 24px;">
+                            <div style="font-size: 56px; font-weight: 900; color: {alert_color}; line-height: 1;">
+                                {glucose_value:.1f}
+                            </div>
+                            <div style="font-size: 14px; color: #94A3B8; margin-top: 4px;">mg/dL</div>
+                            <div style="display: inline-block; margin-top: 8px; padding: 4px 16px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: white; background-color: {alert_color};">
+                                {zone_label}
+                            </div>
+                        </div>
+                        
+                        <!-- Details -->
+                        <div style="background-color: #0F172A; border-radius: 8px; padding: 16px; margin-bottom: 20px;">
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <tr>
+                                    <td style="padding: 8px 0; color: #64748B; font-size: 13px;">Patient ID</td>
+                                    <td style="padding: 8px 0; color: #E2E8F0; font-size: 13px; text-align: right; font-weight: 600;">{patient_id}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #64748B; font-size: 13px; border-top: 1px solid #1E293B;">Alert Type</td>
+                                    <td style="padding: 8px 0; color: {alert_color}; font-size: 13px; text-align: right; font-weight: 600; border-top: 1px solid #1E293B;">{alert_type}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 8px 0; color: #64748B; font-size: 13px; border-top: 1px solid #1E293B;">Details</td>
+                                    <td style="padding: 8px 0; color: #E2E8F0; font-size: 13px; text-align: right; border-top: 1px solid #1E293B;">{message}</td>
+                                </tr>
+                            </table>
+                        </div>
+                        
+                        <!-- CTA -->
+                        <div style="text-align: center; margin-top: 24px;">
+                            <a href="http://localhost:8501/patient" style="display: inline-block; padding: 12px 32px; background-color: {alert_color}; color: white; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                                View Dashboard →
+                            </a>
+                        </div>
+                        
+                        <!-- Footer -->
+                        <div style="text-align: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid #334155;">
+                            <p style="color: #475569; font-size: 11px; margin: 0;">
+                                This is an automated alert from GlucoWatch CGM Platform.<br>
+                                Please do not reply to this email.
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </body>
         </html>
         """
